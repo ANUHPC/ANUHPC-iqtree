@@ -260,6 +260,13 @@ PhyloTree::~PhyloTree() {
     aligned_free(ptn_freq_pars);
     ptn_freq_computed = false;
     aligned_free(ptn_invar);
+#ifdef USE_CUDA
+    if (gpu_ctx) {
+        gpuContextFree(*gpu_ctx);
+        delete gpu_ctx;
+        gpu_ctx = nullptr;
+    }
+#endif
     delete[] dist_matrix;
     dist_matrix = nullptr;
 
@@ -931,12 +938,24 @@ void PhyloTree::initializeAllPartialLh() {
     }
     if (!_pattern_scaling)
         _pattern_scaling = aligned_alloc<double>(mem_size);
-    if (!theta_all)
+    if (!theta_all) {
         theta_all = aligned_alloc<double>(block_size);
+#ifdef _OPENMP
+        #pragma omp parallel for schedule(static)
+#endif
+        for (int64_t i = 0; i < (int64_t)block_size; i++)
+            theta_all[i] = 0.0;
+    }
     if (!buffer_scale_all)
         buffer_scale_all = aligned_alloc<double>(mem_size);
     if (!buffer_partial_lh) {
-        buffer_partial_lh = aligned_alloc<double>(getBufferPartialLhSize());
+        size_t buf_size = getBufferPartialLhSize();
+        buffer_partial_lh = aligned_alloc<double>(buf_size);
+#ifdef _OPENMP
+        #pragma omp parallel for schedule(static)
+#endif
+        for (int64_t i = 0; i < (int64_t)buf_size; i++)
+            buffer_partial_lh[i] = 0.0;
     }
     if (!ptn_freq) {
         ptn_freq = aligned_alloc<double>(mem_size);
@@ -1119,6 +1138,11 @@ void PhyloTree::initializeAllPartialLh(int &index, int &indexlh, PhyloNode *node
             }
             if (!central_partial_lh)
                 outError("Not enough memory for partial likelihood vectors");
+#ifdef _OPENMP
+            #pragma omp parallel for schedule(static)
+#endif
+            for (int64_t i = 0; i < (int64_t)mem_size; i++)
+                central_partial_lh[i] = 0.0;
         }
 
         // now always assign tip_partial_lh
@@ -1140,6 +1164,11 @@ void PhyloTree::initializeAllPartialLh(int &index, int &indexlh, PhyloNode *node
             }
             if (!central_scale_num)
                 outError("Not enough memory for scale num vectors");
+#ifdef _OPENMP
+            #pragma omp parallel for schedule(static)
+#endif
+            for (int64_t i = 0; i < (int64_t)mem_size; i++)
+                central_scale_num[i] = 0;
         }
 
         if (!central_partial_pars) {

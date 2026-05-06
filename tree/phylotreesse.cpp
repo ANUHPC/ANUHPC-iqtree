@@ -540,10 +540,11 @@ void PhyloTree::computePtnFreq() {
 	size_t nptn = aln->getNPattern();
 	size_t maxptn = get_safe_upper_limit(nptn)+get_safe_upper_limit(model_factory->unobserved_ptns.size());
 	int ptn;
-	for (ptn = 0; ptn < nptn; ptn++)
-		ptn_freq[ptn] = (*aln)[ptn].frequency;
-	for (ptn = nptn; ptn < maxptn; ptn++)
-		ptn_freq[ptn] = 0.0;
+#ifdef _OPENMP
+	#pragma omp parallel for schedule(static)
+#endif
+	for (ptn = 0; ptn < (int)maxptn; ptn++)
+		ptn_freq[ptn] = (ptn < (int)nptn) ? (*aln)[ptn].frequency : 0.0;
 }
 
 void PhyloTree::computePtnInvar() {
@@ -568,7 +569,11 @@ void PhyloTree::computePtnInvar() {
     // frequencies of the boundary states.
     model->getMutationModel()->getStateFrequency(state_freq, -1);
 
-	memset(ptn_invar, 0, maxptn*sizeof(double));
+#ifdef _OPENMP
+	#pragma omp parallel for schedule(static)
+#endif
+	for (int64_t i = 0; i < (int64_t)maxptn; i++)
+		ptn_invar[i] = 0.0;
 	double p_invar = site_rate->getPInvar();
 	if (p_invar != 0.0) {
 		for (ptn = 0; ptn < nptn; ptn++) {
