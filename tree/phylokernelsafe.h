@@ -348,7 +348,7 @@ void PhyloTree::computePartialLikelihoodEigenSIMD(PhyloNeighbor *dad_branch, Phy
 		VectorClass res[VCSIZE];
 
 #ifdef _OPENMP
-#pragma omp parallel for private(ptn, c, x, i, j, vc_partial_lh_tmp, res)
+#pragma omp parallel for private(ptn, c, x, i, j, vc_partial_lh_tmp, res) schedule(static)
 #endif
 		for (ptn = 0; ptn < nptn; ptn++) {
 	        double *partial_lh = dad_branch->partial_lh + ptn*block;
@@ -415,7 +415,7 @@ void PhyloTree::computePartialLikelihoodEigenSIMD(PhyloNeighbor *dad_branch, Phy
 		VectorClass vright[VCSIZE];
 
 #ifdef _OPENMP
-#pragma omp parallel for private (ptn, c, x, i, j, vc_lh_right, vc_partial_lh_tmp, res, vc_max, vright)
+#pragma omp parallel for private (ptn, c, x, i, j, vc_lh_right, vc_partial_lh_tmp, res, vc_max, vright) schedule(static)
 #endif
 		for (ptn = 0; ptn < nptn; ptn++) {
 	        double *partial_lh = dad_branch->partial_lh + ptn*block;
@@ -488,7 +488,7 @@ void PhyloTree::computePartialLikelihoodEigenSIMD(PhyloNeighbor *dad_branch, Phy
 		VectorClass vleft[VCSIZE], vright[VCSIZE];
 
 #ifdef _OPENMP
-#pragma omp parallel for private(ptn, c, x, i, j, vc_max, vc_partial_lh_tmp, vc_lh_left, vc_lh_right, res, vleft, vright)
+#pragma omp parallel for private(ptn, c, x, i, j, vc_max, vc_partial_lh_tmp, vc_lh_left, vc_lh_right, res, vleft, vright) schedule(static)
 #endif
 		for (ptn = 0; ptn < nptn; ptn++) {
 	        double *partial_lh = dad_branch->partial_lh + ptn*block;
@@ -630,7 +630,7 @@ void PhyloTree::computeLikelihoodDervEigenSIMD(PhyloNeighbor *dad_branch, PhyloN
 		if (dad->isLeaf()) {
 	    	// special treatment for TIP-INTERNAL NODE case
 #ifdef _OPENMP
-#pragma omp parallel for private(ptn, i, c) reduction(+: scale_all)
+#pragma omp parallel for private(ptn, i, c) reduction(+: scale_all) schedule(static)
 #endif
 			for (ptn = 0; ptn < nptn; ptn++) {
 			    double *partial_lh_dad = dad_branch->partial_lh + ptn*block;
@@ -663,7 +663,7 @@ void PhyloTree::computeLikelihoodDervEigenSIMD(PhyloNeighbor *dad_branch, PhyloN
 	    } else {
 	    	// both dad and node are internal nodes
 #ifdef _OPENMP
-#pragma omp parallel for private(i, c) reduction(+: scale_all)
+#pragma omp parallel for private(i, c) reduction(+: scale_all) schedule(static)
 #endif
 	    	for (ptn = 0; ptn < nptn; ptn++) {
 				double *theta = theta_all + ptn*block;
@@ -723,7 +723,7 @@ void PhyloTree::computeLikelihoodDervEigenSIMD(PhyloNeighbor *dad_branch, PhyloN
 	{
 	VectorClass df_final_th = 0.0;
 	VectorClass ddf_final_th = 0.0;
-#pragma omp for nowait
+#pragma omp for nowait schedule(static)
 #endif
 	for (ptn = 0; ptn < orig_nptn; ptn+=VCSIZE) {
 		double *theta = theta_all + ptn*block;
@@ -953,7 +953,7 @@ double PhyloTree::computeLikelihoodBranchEigenSIMD(PhyloNeighbor *dad_branch, Ph
 #pragma omp parallel private(ptn, i, j, vc_ptn, vc_freq, lh_ptn)
     {
     	VectorClass lh_final_th = 0.0;
-#pragma omp for nowait
+#pragma omp for nowait schedule(static)
 #endif
    		// main loop over all patterns with a step size of VCSIZE
 		for (ptn = 0; ptn < orig_nptn; ptn+=VCSIZE) {
@@ -1077,7 +1077,7 @@ double PhyloTree::computeLikelihoodBranchEigenSIMD(PhyloNeighbor *dad_branch, Ph
 #pragma omp parallel private(ptn, i, j, vc_partial_lh_node, vc_partial_lh_dad, vc_ptn, vc_freq, lh_ptn)
 		{
 		VectorClass lh_final_th = 0.0;
-#pragma omp for nowait
+#pragma omp for nowait schedule(static)
 #endif
 		for (ptn = 0; ptn < orig_nptn; ptn+=VCSIZE) {
 
@@ -1275,7 +1275,7 @@ double PhyloTree::computeLikelihoodFromBufferEigenSIMD() {
 #pragma omp parallel private (ptn, i, j, vc_freq, vc_ptn, lh_ptn)
 	{
 	VectorClass lh_final_th = 0.0;
-#pragma omp for nowait
+#pragma omp for nowait schedule(static)
 #endif
 	for (ptn = 0; ptn < orig_nptn; ptn+=VCSIZE) {
 		double *theta = theta_all + ptn*block;

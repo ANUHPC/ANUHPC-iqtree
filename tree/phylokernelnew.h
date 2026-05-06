@@ -18,6 +18,9 @@
 #endif
 
 #include "phylotree.h"
+#ifdef USE_CUDA
+#include "phylokernelgpu.cuh"
+#endif
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -1272,7 +1275,7 @@ void PhyloTree::computeTraversalInfo(PhyloNode *node, PhyloNode *dad, bool compu
         computeBounds<VectorClass>(num_threads, num_packets, nptn, limits);
 
         #ifdef _OPENMP
-        #pragma omp parallel for schedule(dynamic,1) num_threads(num_threads)
+        #pragma omp parallel for schedule(static) num_threads(num_threads)
         #endif
         for (int packet_id = 0; packet_id < num_packets; ++packet_id) {
             for (auto it = traversal_info.begin(); it != traversal_info.end(); it++) {
@@ -2246,6 +2249,10 @@ void PhyloTree::computeLikelihoodDervGenericSIMD(PhyloNeighbor *dad_branch, Phyl
     PhyloNeighbor *node_branch = (PhyloNeighbor*) node->findNeighbor(dad);
     if (!central_partial_lh)
         initializeAllPartialLh();
+#ifdef USE_CUDA
+    if (!gpu_ctx)
+        gpu_ctx = new GPULikelihoodContext();
+#endif
     if (node->isLeaf()) {
     	PhyloNode *tmp_node = dad;
     	dad = node;
@@ -2382,8 +2389,50 @@ void PhyloTree::computeLikelihoodDervGenericSIMD(PhyloNeighbor *dad_branch, Phyl
     }
     
     double all_lh(0.0), all_df(0.0), all_ddf(0.0), all_prob_const(0.0), all_df_const(0.0), all_ddf_const(0.0);
+
+#ifdef USE_CUDA
+    // GPU dispatch: only the non-SITE_MODEL, non-isMixlen path is ported.
+    // SITE_MODEL uses per-pattern val arrays (not the shared val0/val1/val2 computed
+    // above) so it falls through to the CPU path below.
+    // ASC corrections (ptn >= orig_nptn) are also left on the CPU for now.
+    if (!SITE_MODEL && !isMixlen() && gpu_ctx) {
+        // Ensure theta_all is fully populated across all packets before GPU launch.
+        if (!theta_computed) {
+            for (int packet_id = 0; packet_id < num_packets; packet_id++) {
+                size_t ptn_lower = limits[packet_id];
+                size_t ptn_upper = limits[packet_id + 1];
+                #ifdef KERNEL_FIX_STATES
+                    computeLikelihoodBufferSIMD<VectorClass, SAFE_NUMERIC, nstates, FMA, SITE_MODEL>(
+                        dad_branch, dad, ptn_lower, ptn_upper, packet_id);
+                #else
+                    computeLikelihoodBufferGenericSIMD<VectorClass, SAFE_NUMERIC, FMA, SITE_MODEL>(
+                        dad_branch, dad, ptn_lower, ptn_upper, packet_id);
+                #endif
+            }
+        }
+        theta_computed = true;
+
+        size_t g_index = (size_t)branch_id * g_matrix_nptn;
+        computeLikelihoodDervGPU(
+            theta_all, val0, val1, val2,
+            ptn_freq, ptn_invar,
+            G_matrix + g_index,
+            &all_df, &all_ddf,
+            nptn, orig_nptn, block,
+            g_matrix_nptn, (int)VectorClass::size(),
+            *gpu_ctx);
+
+        gradient_vector[branch_id]  = all_df;
+        hessian_diagonal[branch_id] = all_ddf;
+        *df  = all_df;
+        *ddf = all_ddf;
+        return;
+    }
+    // Fall through to CPU path for SITE_MODEL, isMixlen, or when gpu_ctx is null.
+#endif // USE_CUDA
+
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic,1) num_threads(num_threads) reduction(+:all_lh,all_df,all_ddf,all_prob_const,all_df_const,all_ddf_const)
+#pragma omp parallel for schedule(static) num_threads(num_threads) reduction(+:all_lh,all_df,all_ddf,all_prob_const,all_df_const,all_ddf_const)
 #endif
     for (int packet_id = 0; packet_id < num_packets; packet_id++) {
         VectorClass my_df(0.0), my_ddf(0.0), vc_prob_const(0.0), vc_df_const(0.0), vc_ddf_const(0.0);
@@ -2835,7 +2884,7 @@ double PhyloTree::computeLikelihoodBranchGenericSIMD(PhyloNeighbor *dad_branch, 
         // cout << "num_threads = " << num_threads << endl;
         // cout << "nptn = " << nptn << endl;
 #ifdef _OPENMP
-#pragma omp parallel for  schedule(dynamic,1) num_threads(num_threads) // reduction(+:all_tree_lh,all_prob_const)
+#pragma omp parallel for  schedule(static) num_threads(num_threads) // reduction(+:all_tree_lh,all_prob_const)
 #endif
         for (int packet_id = 0; packet_id < num_packets; packet_id++) {
             // cout << "packet_id = " << packet_id << " ptn_lower = " << limits[packet_id] << " ptn_upper = " << limits[packet_id+1] << endl;
@@ -3002,7 +3051,7 @@ double PhyloTree::computeLikelihoodBranchGenericSIMD(PhyloNeighbor *dad_branch, 
         //ASSERT(0 && "Don't compute tree log-likelihood from internal branch!");
     	//-------- both dad and node are internal nodes -----------/
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic,1) num_threads(num_threads) // reduction(+:all_tree_lh,all_prob_const)
+#pragma omp parallel for schedule(static) num_threads(num_threads) // reduction(+:all_tree_lh,all_prob_const)
 #endif
         for (int packet_id = 0; packet_id < num_packets; packet_id++) {
             size_t ptn_lower = limits[packet_id];
@@ -3592,7 +3641,7 @@ void PhyloTree::computeLikelihoodDervMixlenGenericSIMD(PhyloNeighbor *dad_branch
     double all_df(0.0), all_ddf(0.0), all_prob_const(0.0), all_df_const(0.0), all_ddf_const(0.0);
 
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic,1) num_threads(num_threads) reduction(+:all_df,all_ddf,all_prob_const,all_df_const,all_ddf_const)
+#pragma omp parallel for schedule(static) num_threads(num_threads) reduction(+:all_df,all_ddf,all_prob_const,all_df_const,all_ddf_const)
 #endif
     for (int packet_id = 0; packet_id < num_packets; packet_id++) {
         VectorClass my_df(0.0), my_ddf(0.0), vc_prob_const(0.0), vc_df_const(0.0), vc_ddf_const(0.0);

@@ -786,7 +786,7 @@ void PhyloTreeMixlen::computeFuncDerv(double value, double &df, double &ddf) {
 	    if (dad->isLeaf()) {
 	    	// special treatment for TIP-INTERNAL NODE case
 #ifdef _OPENMP
-#pragma omp parallel for
+#pragma omp parallel for schedule(static)
 #endif
             for (size_t ptn = 0; ptn < nptn; ptn++) {
                 const double *partial_lh_dad = dad_branch->partial_lh + (ptn*block);
@@ -809,7 +809,7 @@ void PhyloTreeMixlen::computeFuncDerv(double value, double &df, double &ddf) {
 
             size_t all_entries = nptn*block;
 #ifdef _OPENMP
-#pragma omp parallel for
+#pragma omp parallel for schedule(static)
 #endif
             for (size_t i = 0; i < all_entries; i++) {
                 theta_all[i] = partial_lh_node[i] * partial_lh_dad[i];
@@ -842,7 +842,7 @@ void PhyloTreeMixlen::computeFuncDerv(double value, double &df, double &ddf) {
     double my_df = 0.0, my_ddf = 0.0, prob_const = 0.0, df_const = 0.0, ddf_const = 0.0;
 
 #ifdef _OPENMP
-#pragma omp parallel for reduction(+:my_df,my_ddf,prob_const,df_const,ddf_const)
+#pragma omp parallel for reduction(+:my_df,my_ddf,prob_const,df_const,ddf_const) schedule(static)
 #endif
     for (size_t ptn = 0; ptn < nptn; ptn++) {
         double lh_ptn = ptn_invar[ptn], df_ptn = 0.0, ddf_ptn = 0.0;

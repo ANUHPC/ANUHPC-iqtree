@@ -2593,7 +2593,9 @@ void PhyloTree::computeFuncDerv(double value, double &df, double &ddf) {
 void PhyloTree::optimizePatternRates(DoubleVector &pattern_rates) {
     size_t nptn = aln->getNPattern();
     pattern_rates.resize(nptn, 1.0);
-#pragma omp parallel for
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic)
+#endif
     for (size_t ptn = 0; ptn < nptn; ptn++) {
         Alignment *paln = new Alignment;
         IntVector ptn_id;

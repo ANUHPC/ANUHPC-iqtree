@@ -1620,7 +1620,7 @@ void PhyloTree::computeMarginalAncestralProbability(PhyloNeighbor *dad_branch, P
 
     	// now do the real computation
 #ifdef _OPENMP
-#pragma omp parallel for private(ptn, i, c, m, x)
+#pragma omp parallel for private(ptn, i, c, m, x) schedule(static)
 #endif
     	for (ptn = 0; ptn < nptn; ptn++) {
             double *lh_state = ptn_ancestral_prob + ptn*nstates;
@@ -1653,7 +1653,7 @@ void PhyloTree::computeMarginalAncestralProbability(PhyloNeighbor *dad_branch, P
     } else {
     	// both dad and node are internal nodes
 #ifdef _OPENMP
-#pragma omp parallel for private(ptn, i, c, m, x)
+#pragma omp parallel for private(ptn, i, c, m, x) schedule(static)
 #endif
     	for (ptn = 0; ptn < nptn; ptn++) {
             double *lh_state = ptn_ancestral_prob + ptn*nstates;
